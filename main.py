@@ -1,0 +1,96 @@
+import sys
+import time
+
+import cv2
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QMessageBox
+
+from camera.capture import CameraCapture, CameraError
+
+
+class CameraWindow(QMainWindow):
+    """Minimal M0 desktop shell displaying a live camera feed."""
+
+    def __init__(self, camera_index: int = 0) -> None:
+        super().__init__()
+        self.setWindowTitle("Poker Vision AI — M0 Preview")
+        self.resize(960, 540)
+
+        self._label = QLabel("Membuka kamera...")
+        self._label.setAlignment(Qt.AlignCenter)
+        self._label.setStyleSheet("background-color: #111; color: #eee;")
+        self.setCentralWidget(self._label)
+
+        self._camera: CameraCapture | None = None
+        self._last_time = time.perf_counter()
+        self._fps = 0.0
+
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._update_frame)
+
+        try:
+            self._camera = CameraCapture(camera_index)
+        except CameraError as exc:
+            QMessageBox.critical(self, "Camera Error", str(exc))
+            self._label.setText(str(exc))
+            return
+
+        self._timer.start(16)
+
+    def _update_frame(self) -> None:
+        if self._camera is None:
+            return
+
+        try:
+            frame = self._camera.read()
+        except CameraError as exc:
+            self._timer.stop()
+            QMessageBox.critical(self, "Camera Error", str(exc))
+            self._label.setText(str(exc))
+            return
+
+        now = time.perf_counter()
+        dt = now - self._last_time
+        self._last_time = now
+        if dt > 0:
+            self._fps = 0.9 * self._fps + 0.1 * (1.0 / dt) if self._fps > 0 else 1.0 / dt
+
+        cv2.putText(
+            frame,
+            f"LIVE | {self._fps:.1f} FPS",
+            (16, 36),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.9,
+            (0, 255, 0),
+            2,
+            cv2.LINE_AA,
+        )
+
+        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        h, w, ch = rgb.shape
+        image = QImage(rgb.data, w, h, ch * w, QImage.Format_RGB888)
+        pixmap = QPixmap.fromImage(image).scaled(
+            self._label.size(),
+            Qt.KeepAspectRatio,
+            Qt.SmoothTransformation,
+        )
+        self._label.setPixmap(pixmap)
+
+    def closeEvent(self, event) -> None:
+        self._timer.stop()
+        if self._camera is not None:
+            self._camera.release()
+            self._camera = None
+        super().closeEvent(event)
+
+
+def main() -> int:
+    app = QApplication(sys.argv)
+    window = CameraWindow()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
