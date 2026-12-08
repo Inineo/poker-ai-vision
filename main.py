@@ -2,11 +2,13 @@ import sys
 import time
 
 import cv2
+import numpy as np
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QMessageBox
 
 from camera.capture import CameraCapture, CameraError
+from vision.card_detector import ContourCardDetector
 
 
 class CameraWindow(QMainWindow):
@@ -23,6 +25,8 @@ class CameraWindow(QMainWindow):
         self.setCentralWidget(self._label)
 
         self._camera: CameraCapture | None = None
+        self._detector = ContourCardDetector()
+        self._conf_threshold = 0.5
         self._last_time = time.perf_counter()
         self._fps = 0.0
 
@@ -56,9 +60,21 @@ class CameraWindow(QMainWindow):
         if dt > 0:
             self._fps = 0.9 * self._fps + 0.1 * (1.0 / dt) if self._fps > 0 else 1.0 / dt
 
+        detections = [
+            d for d in self._detector.detect(frame) if d.confidence >= self._conf_threshold
+        ]
+        for det in detections:
+            if det.corners and len(det.corners) == 4:
+                pts = np.array(det.corners, dtype=np.int32).reshape((-1, 1, 2))
+                cv2.polylines(frame, [pts], isClosed=True, color=(0, 255, 255), thickness=2)
+            else:
+                x1, y1, x2, y2 = det.bbox
+                cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 255), 2)
+
+        status = f"DETECTED: {len(detections)}" if detections else "SCANNING"
         cv2.putText(
             frame,
-            f"LIVE | {self._fps:.1f} FPS",
+            f"LIVE | {self._fps:.1f} FPS | {status}",
             (16, 36),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.9,
