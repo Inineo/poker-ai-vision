@@ -79,11 +79,14 @@ class YoloCardDetector:
                 continue
             for box in res.boxes:
                 x1, y1, x2, y2 = (int(v) for v in box.xyxy[0].tolist())
+                cls_id = int(box.cls[0]) if box.cls is not None else -1
+                label = str(res.names[cls_id]).upper() if cls_id in res.names else None
                 detections.append(
                     CardDetection(
                         bbox=(x1, y1, x2, y2),
                         confidence=float(box.conf[0]),
                         corners=None,
+                        label=label,
                     )
                 )
         return detections

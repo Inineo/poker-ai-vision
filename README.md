@@ -15,8 +15,9 @@ Membangun sistem visi komputer yang mampu membaca kartu meja (*community cards*)
   - Interface detektor terpisah (`vision/detector.py`).
   - Baseline `ContourCardDetector` dan `YoloCardDetector` (`vision/card_detector.py`).
   - Model `YOLO11n` terlatih (`models/card_detector.pt`) dengan hasil validasi: **Precision 0.999**, **Recall 1.0**, **mAP50 1.0**, **mAP50-95 0.926** (~29.1 ms/frame CPU).
-- **M2 — Perspective Correction & Recognition** (Berjalan)
+- **M2 — Perspective Correction & Recognition** (Selesai)
   - Normalisasi perspektif 4 sudut (`vision/perspective.py`) dan interface pengenalan 52 kelas kartu (`vision/recognizer.py`) dengan fallback `UNCERTAIN`.
+  - Integrasi model `YOLO11n` 52-kelas (`models/cards_52.pt`, dilatih 50 epoch di Google Colab T4 GPU) yang langsung mendeteksi kotak dan label kartu (`2S..AC`) secara real-time.
 - **M3–M5** (Berikutnya): Multi-card tracking (ID stabil saat kartu bergerak), validasi multi-sudut, dan packaging Windows.
 
 ## Struktur Project

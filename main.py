@@ -28,13 +28,14 @@ class CameraWindow(QMainWindow):
         self.setCentralWidget(self._label)
 
         self._camera: CameraCapture | None = None
-        det_weights = Path("models/card_detector.pt")
+        cards_52 = Path("models/cards_52.pt")
+        det_weights = cards_52 if cards_52.exists() else Path("models/card_detector.pt")
         self._detector = (
-            YoloCardDetector(str(det_weights), conf=0.5)
+            YoloCardDetector(str(det_weights), conf=0.4)
             if det_weights.exists()
             else ContourCardDetector()
         )
-        self._conf_threshold = 0.5
+        self._conf_threshold = 0.4
         rec_weights = Path("models/card_recognizer.pt")
         self._recognizer = YoloCardRecognizer(str(rec_weights)) if rec_weights.exists() else None
         self._last_time = time.perf_counter()
@@ -83,7 +84,9 @@ class CameraWindow(QMainWindow):
                 cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 255), 2)
                 crop = frame[max(0, y1):max(0, y2), max(0, x1):max(0, x2)]
 
-            if self._recognizer is not None and crop.size > 0:
+            if det.label:
+                label_text = f"{det.label} ({det.confidence:.2f})"
+            elif self._recognizer is not None and crop.size > 0:
                 pred = self._recognizer.recognize(crop)
                 label_text = f"{pred.label} ({pred.confidence:.2f})"
             else:
