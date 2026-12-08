@@ -56,3 +56,30 @@ class ContourCardDetector:
             )
 
         return detections
+
+
+class YoloCardDetector:
+    """YOLO-based card detector implementing CardDetector."""
+
+    def __init__(self, weights_path: str = "models/card_detector.pt", conf: float = 0.25) -> None:
+        from ultralytics import YOLO
+
+        self._model = YOLO(weights_path)
+        self.conf = conf
+
+    def detect(self, frame) -> list[CardDetection]:
+        results = self._model.predict(frame, conf=self.conf, verbose=False)
+        detections: list[CardDetection] = []
+        for res in results:
+            if res.boxes is None:
+                continue
+            for box in res.boxes:
+                x1, y1, x2, y2 = (int(v) for v in box.xyxy[0].tolist())
+                detections.append(
+                    CardDetection(
+                        bbox=(x1, y1, x2, y2),
+                        confidence=float(box.conf[0]),
+                        corners=None,
+                    )
+                )
+        return detections
