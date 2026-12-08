@@ -58,3 +58,11 @@ python dev_run.py
    - Melatih model ringan `YOLO11n` selama 50 epoch (`imgsz=512`) secara lokal di CPU.
    - Memasang bobot `models/card_detector.pt` ke `YoloCardDetector` melalui interface `CardDetector` tanpa mengubah alur UI.
 3. **Hasil**: Model mencapai **mAP50 1.0** dan **mAP50-95 0.926** pada set validasi, mampu mendeteksi kartu secara konsisten untuk skenario Texas Hold'em.
+
+### Study Case 2: Model 52-Kelas Hanya Mendeteksi Pojok Kartu (Two-Stage Pipeline)
+
+1. **Masalah**: Dataset publik 52-kelas (`cards_52`) hanya melabeli **pojok kecil kartu** (angka & bunga), bukan seluruh badan kartu. Akibatnya, saat dipakai langsung sebagai detektor utama, kotak deteksi menyusut ke pojok kartu dan banyak kartu gagal terbaca dari jarak webcam.
+2. **Solusi (Two-Stage Pipeline)**:
+   - **Stage 1 (Localization)**: Menggunakan `models/card_detector.pt` (dilatih di dataset kamera sendiri) untuk mendeteksi **kotak penuh seluruh kartu**.
+   - **Stage 2 (Recognition)**: Meng-crop area kartu dari Stage 1, lalu mengirimkannya ke `models/cards_52.pt` untuk membaca rank & suit (`2S..AC`), dengan fallback `UNCERTAIN` jika belum terbaca.
+3. **Hasil**: Kotak penuh seluruh kartu tetap stabil terdeteksi, sementara pengenalan rank/suit berjalan terpisah pada crop kartu tanpa mengorbankan kualitas lokalisasi.
