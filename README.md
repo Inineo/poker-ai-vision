@@ -66,3 +66,9 @@ python dev_run.py
    - **Stage 1 (Localization)**: Menggunakan `models/card_detector.pt` (dilatih di dataset kamera sendiri) untuk mendeteksi **kotak penuh seluruh kartu**.
    - **Stage 2 (Recognition)**: Meng-crop area kartu dari Stage 1, lalu mengirimkannya ke `models/cards_52.pt` untuk membaca rank & suit (`2S..AC`), dengan fallback `UNCERTAIN` jika belum terbaca.
 3. **Hasil**: Kotak penuh seluruh kartu tetap stabil terdeteksi, sementara pengenalan rank/suit berjalan terpisah pada crop kartu tanpa mengorbankan kualitas lokalisasi.
+
+### Study Case 3: FPS Drop ke ~3 FPS akibat Inferensi Per-Crop
+
+1. **Masalah**: Menjalankan `cards_52.pt` di dalam loop untuk setiap kartu yang terdeteksi menyebabkan inferensi YOLO dipanggil `N` kali per frame (misal 10 kartu = 10x inferensi di CPU), sehingga FPS turun drastis ke ~3 FPS dan crop kecil dari jarak webcam sulit terbaca.
+2. **Solusi**: Menjalankan `cards_52.pt` **1 kali saja pada full frame**, lalu mencocokkan titik tengah tiap deteksi pojok kartu ke bounding box kartu penuh (`card_detector.pt`) yang melingkupinya.
+3. **Hasil**: Beban inferensi turun dari `N+1` kali menjadi maksimal `2` kali per frame, mengembalikan FPS ke kondisi responsif.

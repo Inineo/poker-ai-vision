@@ -36,7 +36,7 @@ class CameraWindow(QMainWindow):
         )
         self._conf_threshold = 0.5
         cards_52 = Path("models/cards_52.pt")
-        self._card_labeler = YoloCardDetector(str(cards_52), conf=0.25) if cards_52.exists() else None
+        self._card_labeler = YoloCardDetector(str(cards_52), conf=0.5) if cards_52.exists() else None
         rec_weights = Path("models/card_recognizer.pt")
         self._recognizer = YoloCardRecognizer(str(rec_weights)) if rec_weights.exists() else None
         self._last_time = time.perf_counter()
@@ -75,23 +75,29 @@ class CameraWindow(QMainWindow):
         detections = [
             d for d in self._detector.detect(frame) if d.confidence >= self._conf_threshold
         ]
+        corner_labels = (
+            self._card_labeler.detect(frame) if self._card_labeler is not None and detections else []
+        )
+
         for det in detections:
+            x1, y1, x2, y2 = det.bbox
             if det.corners and len(det.corners) == 4:
                 pts = np.array(det.corners, dtype=np.int32).reshape((-1, 1, 2))
                 cv2.polylines(frame, [pts], isClosed=True, color=(0, 255, 255), thickness=2)
                 crop = warp_card(frame, det.corners)
             else:
-                x1, y1, x2, y2 = det.bbox
                 cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 255), 2)
                 crop = frame[max(0, y1):max(0, y2), max(0, x1):max(0, x2)]
 
-            if self._card_labeler is not None and crop.size > 0:
-                sub_dets = self._card_labeler.detect(crop)
-                if sub_dets:
-                    best = max(sub_dets, key=lambda s: s.confidence)
-                    label_text = f"{best.label} ({best.confidence:.2f})"
-                else:
-                    label_text = "UNCERTAIN"
+            matched = [
+                c
+                for c in corner_labels
+                if x1 <= (c.bbox[0] + c.bbox[2]) // 2 <= x2
+                and y1 <= (c.bbox[1] + c.bbox[3]) // 2 <= y2
+            ]
+            if matched:
+                best = max(matched, key=lambda s: s.confidence)
+                label_text = f"{best.label} ({best.confidence:.2f})"
             elif self._recognizer is not None and crop.size > 0:
                 pred = self._recognizer.recognize(crop)
                 label_text = f"{pred.label} ({pred.confidence:.2f})"
