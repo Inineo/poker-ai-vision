@@ -1,3 +1,4 @@
+from pathlib import Path
 import sys
 import time
 
@@ -9,6 +10,8 @@ from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QMessageBox
 
 from camera.capture import CameraCapture, CameraError
 from vision.card_detector import ContourCardDetector
+from vision.perspective import warp_card
+from vision.recognizer import YoloCardRecognizer
 
 
 class CameraWindow(QMainWindow):
@@ -27,6 +30,8 @@ class CameraWindow(QMainWindow):
         self._camera: CameraCapture | None = None
         self._detector = ContourCardDetector()
         self._conf_threshold = 0.5
+        rec_weights = Path("models/card_recognizer.pt")
+        self._recognizer = YoloCardRecognizer(str(rec_weights)) if rec_weights.exists() else None
         self._last_time = time.perf_counter()
         self._fps = 0.0
 
@@ -67,9 +72,29 @@ class CameraWindow(QMainWindow):
             if det.corners and len(det.corners) == 4:
                 pts = np.array(det.corners, dtype=np.int32).reshape((-1, 1, 2))
                 cv2.polylines(frame, [pts], isClosed=True, color=(0, 255, 255), thickness=2)
+                crop = warp_card(frame, det.corners)
             else:
                 x1, y1, x2, y2 = det.bbox
                 cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 255), 2)
+                crop = frame[max(0, y1):max(0, y2), max(0, x1):max(0, x2)]
+
+            if self._recognizer is not None and crop.size > 0:
+                pred = self._recognizer.recognize(crop)
+                label_text = f"{pred.label} ({pred.confidence:.2f})"
+            else:
+                label_text = "UNCERTAIN"
+
+            tx, ty = det.bbox[0], max(20, det.bbox[1] - 8)
+            cv2.putText(
+                frame,
+                label_text,
+                (tx, ty),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.65,
+                (0, 255, 255),
+                2,
+                cv2.LINE_AA,
+            )
 
         status = f"DETECTED: {len(detections)}" if detections else "SCANNING"
         cv2.putText(

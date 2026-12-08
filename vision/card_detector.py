@@ -7,8 +7,10 @@ from vision.detector import CardDetection
 class ContourCardDetector:
     """Baseline OpenCV threshold + contour card detector (no ML weights required)."""
 
-    def __init__(self, min_area: int = 2500) -> None:
+    def __init__(self, min_area: int = 2500, max_area: int = 25000, min_brightness: float = 130.0) -> None:
         self.min_area = min_area
+        self.max_area = max_area
+        self.min_brightness = min_brightness
         self._kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
 
     def detect(self, frame) -> list[CardDetection]:
@@ -29,7 +31,7 @@ class ContourCardDetector:
 
         for cnt in contours:
             area = cv2.contourArea(cnt)
-            if area < self.min_area:
+            if not (self.min_area <= area <= self.max_area):
                 continue
 
             rect = cv2.minAreaRect(cnt)
@@ -44,6 +46,8 @@ class ContourCardDetector:
             box = cv2.boxPoints(rect)
             corners = [(int(pt[0]), int(pt[1])) for pt in box]
             x, y, w, h = cv2.boundingRect(cnt)
+            if float(np.mean(gray[y : y + h, x : x + w])) < self.min_brightness:
+                continue
             rect_area = max(rw * rh, 1.0)
             confidence = min(1.0, float(area / rect_area))
 
