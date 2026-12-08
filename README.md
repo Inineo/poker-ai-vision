@@ -1,28 +1,37 @@
 # Poker Vision AI
 
-Aplikasi desktop real-time untuk mendeteksi dan mengenali kartu remi dari kamera fleksibel (berbagai sudut pandang dan pencahayaan) menggunakan **PySide6**, **OpenCV**, dan **Ultralytics YOLO**.
+Aplikasi desktop real-time untuk mendeteksi dan mengenali kartu remi dalam permainan **Texas Hold'em Poker** dari kamera fleksibel (berbagai sudut pandang dan pencahayaan) menggunakan **PySide6**, **OpenCV**, dan **Ultralytics YOLO**.
 
-## Status Milestone
+## Goal Project
+
+Membangun sistem visi komputer yang mampu membaca kartu meja (*community cards*) dan kartu pemain (*hole cards*) pada permainan **Texas Hold'em** secara real-time, stabil saat kartu bergerak, dan akurat di berbagai kondisi pencahayaan maupun sudut kamera.
+
+## Progress Milestone
 
 - **M0 — Desktop Shell & Camera Preview** (Selesai)
   - Live feed kamera via OpenCV (`camera/capture.py`) dalam jendela PySide6 (`main.py`).
-  - Overlay `LIVE | FPS` dan pembersihan resource kamera saat aplikasi ditutup.
-- **M1 — Card Localization** (Berjalan)
+  - Overlay `LIVE | FPS`, pembersihan resource kamera saat tutup, serta `dev_run.py` untuk auto-restart saat development.
+- **M1 — Card Localization** (Selesai)
   - Interface detektor terpisah (`vision/detector.py`).
-  - Baseline `ContourCardDetector` (OpenCV adaptive threshold) dan `YoloCardDetector` (`vision/card_detector.py`).
-  - Overlay poligon/bounding box dan status `SCANNING` / `DETECTED`.
-- **M2–M5** (Berikutnya): Perspective correction, pengenalan 52 kelas kartu, multi-card tracking, validasi multi-sudut, dan packaging Windows.
+  - Baseline `ContourCardDetector` dan `YoloCardDetector` (`vision/card_detector.py`).
+  - Model `YOLO11n` terlatih (`models/card_detector.pt`) dengan hasil validasi: **Precision 0.999**, **Recall 1.0**, **mAP50 1.0**, **mAP50-95 0.926** (~29.1 ms/frame CPU).
+- **M2 — Perspective Correction & Recognition** (Berjalan)
+  - Normalisasi perspektif 4 sudut (`vision/perspective.py`) dan interface pengenalan 52 kelas kartu (`vision/recognizer.py`) dengan fallback `UNCERTAIN`.
+- **M3–M5** (Berikutnya): Multi-card tracking (ID stabil saat kartu bergerak), validasi multi-sudut, dan packaging Windows.
 
 ## Struktur Project
 
 ```text
 ai-poker-vision/
 ├── main.py                  # Jendela utama PySide6 & loop preview
+├── dev_run.py               # Auto-reloader untuk development
 ├── camera/
 │   └── capture.py           # Wrapper OpenCV VideoCapture
 ├── vision/
 │   ├── detector.py          # Interface CardDetector & CardDetection
-│   └── card_detector.py     # ContourCardDetector & YoloCardDetector
+│   ├── card_detector.py     # ContourCardDetector & YoloCardDetector
+│   ├── perspective.py       # Normalisasi perspektif 4 sudut kartu
+│   └── recognizer.py        # Interface CardRecognizer & YoloCardRecognizer (52 kelas)
 ├── requirements.txt         # Dependensi Python
 └── README.md
 ```
@@ -34,11 +43,17 @@ pip install -r requirements.txt
 python main.py
 ```
 
-## Study Case: Deteksi Kartu di Alas Meja Bermotif & Pencahayaan Berubah
+Untuk mode development (auto-restart saat ada perubahan file `.py`):
 
-- **Masalah**: Pada pengujian awal menggunakan *Canny edge detection* dan `min_area=8000`, kartu di atas alas meja bermotif geometris tidak terdeteksi (`0` kartu) karena garis motif memecah kontur kartu dan pencahayaan membuat tepi kartu tidak konsisten.
-- **Solusi**:
-  1. Mengganti Canny dengan `cv2.adaptiveThreshold` (`ADAPTIVE_THRESH_GAUSSIAN_C`) agar ambang batas menyesuaikan pencahayaan lokal secara otomatis.
-  2. Menggunakan `cv2.minAreaRect` dengan filter rasio aspek kartu (`1.15–1.85`) dan `min_area=2500`.
-  3. Memisahkan interface `CardDetector` sehingga detektor baseline dapat diganti ke `YoloCardDetector` tanpa mengubah kode UI.
-- **Hasil**: Deteksi meningkat dari `0` menjadi `9/12` kartu pada ~16.3 FPS di webcam standar, dengan jalur upgrade langsung ke YOLO untuk menangani kartu yang berdekatan atau sedikit buram.
+```powershell
+python dev_run.py
+```
+
+## Study Case: Dari OpenCV Baseline ke YOLO11n untuk Texas Hold'em
+
+1. **Masalah Awal**: Detektor *Canny edge* gagal di atas alas meja bermotif geometris (`0` kartu terdeteksi). Setelah diganti ke `cv2.adaptiveThreshold` + `cv2.minAreaRect`, deteksi naik ke `9/12` kartu, namun masih rentan terhadap kartu yang berdekatan, buram saat bergerak, atau objek background terang.
+2. **Solusi**:
+   - Mengambil sampel video dari webcam asli, mengekstrak frame, dan melabeli 30 gambar menggunakan fitur Auto Label Roboflow.
+   - Melatih model ringan `YOLO11n` selama 50 epoch (`imgsz=512`) secara lokal di CPU.
+   - Memasang bobot `models/card_detector.pt` ke `YoloCardDetector` melalui interface `CardDetector` tanpa mengubah alur UI.
+3. **Hasil**: Model mencapai **mAP50 1.0** dan **mAP50-95 0.926** pada set validasi, mampu mendeteksi kartu secara konsisten untuk skenario Texas Hold'em.

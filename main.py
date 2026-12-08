@@ -9,7 +9,7 @@ from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QMessageBox
 
 from camera.capture import CameraCapture, CameraError
-from vision.card_detector import ContourCardDetector
+from vision.card_detector import ContourCardDetector, YoloCardDetector
 from vision.perspective import warp_card
 from vision.recognizer import YoloCardRecognizer
 
@@ -28,7 +28,12 @@ class CameraWindow(QMainWindow):
         self.setCentralWidget(self._label)
 
         self._camera: CameraCapture | None = None
-        self._detector = ContourCardDetector()
+        det_weights = Path("models/card_detector.pt")
+        self._detector = (
+            YoloCardDetector(str(det_weights), conf=0.5)
+            if det_weights.exists()
+            else ContourCardDetector()
+        )
         self._conf_threshold = 0.5
         rec_weights = Path("models/card_recognizer.pt")
         self._recognizer = YoloCardRecognizer(str(rec_weights)) if rec_weights.exists() else None
