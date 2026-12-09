@@ -18,7 +18,11 @@ Membangun sistem visi komputer yang mampu membaca kartu meja (*community cards*)
 - **M2 — Perspective Correction & Recognition** (Selesai)
   - Normalisasi perspektif 4 sudut (`vision/perspective.py`) dan interface pengenalan 52 kelas kartu (`vision/recognizer.py`) dengan fallback `UNCERTAIN`.
   - Integrasi model `YOLO11n` 52-kelas (`models/cards_52.pt`, dilatih 50 epoch di Google Colab T4 GPU) yang langsung mendeteksi kotak dan label kartu (`2S..AC`) secara real-time.
-- **M3–M5** (Berikutnya): Multi-card tracking (ID stabil saat kartu bergerak), validasi multi-sudut, dan packaging Windows.
+- **M3 — Multi-Card Tracking** (Selesai)
+  - Tracker berbasis IoU (`vision/tracker.py`) dengan *temporal smoothing* 8 frame (`NEW`, `TENTATIVE`, `STABLE`, `UNCERTAIN`, `LOST`) agar ID dan label kartu stabil saat bergerak.
+- **M4 — Flexible Camera & Optimization** (Berjalan)
+  - Auto-adjust pencahayaan menggunakan CLAHE (LAB L-channel), shortcut keyboard (`C` ganti kamera, `F` fullscreen), optimasi inferensi 2-frame sekali, serta fallback jarak dekat.
+- **M5 — Packaging & Polish** (Berikutnya): Config, logging, dan build Windows dengan PyInstaller.
 
 ## Struktur Project
 
@@ -32,7 +36,8 @@ ai-poker-vision/
 │   ├── detector.py          # Interface CardDetector & CardDetection
 │   ├── card_detector.py     # ContourCardDetector & YoloCardDetector
 │   ├── perspective.py       # Normalisasi perspektif 4 sudut kartu
-│   └── recognizer.py        # Interface CardRecognizer & YoloCardRecognizer (52 kelas)
+│   ├── recognizer.py        # Interface CardRecognizer & YoloCardRecognizer (52 kelas)
+│   └── tracker.py           # CardTracker (M3 IoU + temporal smoothing)
 ├── requirements.txt         # Dependensi Python
 └── README.md
 ```
@@ -72,3 +77,12 @@ python dev_run.py
 1. **Masalah**: Menjalankan `cards_52.pt` di dalam loop untuk setiap kartu yang terdeteksi menyebabkan inferensi YOLO dipanggil `N` kali per frame (misal 10 kartu = 10x inferensi di CPU), sehingga FPS turun drastis ke ~3 FPS dan crop kecil dari jarak webcam sulit terbaca.
 2. **Solusi**: Menjalankan `cards_52.pt` **1 kali saja pada full frame**, lalu mencocokkan titik tengah tiap deteksi pojok kartu ke bounding box kartu penuh (`card_detector.pt`) yang melingkupinya.
 3. **Hasil**: Beban inferensi turun dari `N+1` kali menjadi maksimal `2` kali per frame, mengembalikan FPS ke kondisi responsif.
+
+### Study Case 4: Optimasi CPU, Pencahayaan, & Jarak Dekat
+
+1. **Masalah**: Menjalankan dua model YOLO di setiap frame (60 FPS) membebani CPU, pencahayaan redup/terang memengaruhi akurasi, dan kartu jarak dekat (`25–30 cm`) tidak terdeteksi oleh `card_detector.pt` yang dilatih di jarak ~60 cm.
+2. **Solusi**:
+   - Mengatur timer ke `33 ms` (~30 FPS) dan menjalankan `cards_52.pt` setiap 2 frame sekali (dibantu *temporal smoothing* `CardTracker`).
+   - Menambahkan normalisasi pencahayaan otomatis menggunakan **CLAHE** sebelum deteksi.
+   - Menambahkan fallback `ContourCardDetector(min_area=5000, max_area=120000)` saat `card_detector.pt` tidak menemukan kartu di jarak dekat.
+3. **Hasil**: Beban CPU berkurang signifikan, deteksi lebih tahan perubahan cahaya, dan kartu jarak dekat tetap terbaca.
