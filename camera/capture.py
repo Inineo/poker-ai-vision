@@ -8,12 +8,16 @@ class CameraError(RuntimeError):
 class CameraCapture:
     """Minimal OpenCV camera wrapper for M0 live preview."""
 
-    def __init__(self, index: int = 0) -> None:
-        self.index = index
-        self._cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
+    def __init__(self, source: int | str = 0) -> None:
+        self.index = source
+        self._cap = (
+            cv2.VideoCapture(source)
+            if isinstance(source, str)
+            else cv2.VideoCapture(source, cv2.CAP_DSHOW)
+        )
         if not self._cap.isOpened():
             self._cap.release()
-            raise CameraError(f"Tidak dapat membuka kamera index {index}.")
+            raise CameraError(f"Tidak dapat membuka kamera: {source}.")
 
     def read(self):
         ok, frame = self._cap.read()

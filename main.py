@@ -12,6 +12,17 @@ from camera.capture import CameraCapture, CameraError
 from vision.card_detector import ContourCardDetector, YoloCardDetector
 from vision.perspective import warp_card
 from vision.recognizer import YoloCardRecognizer
+from vision.tracker import CardTracker
+
+_CLAHE = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+
+
+def _auto_adjust_lighting(frame: np.ndarray) -> np.ndarray:
+    """Normalize uneven/dim lighting using CLAHE on the L-channel."""
+    lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
+    l_ch, a_ch, b_ch = cv2.split(lab)
+    l_eq = _CLAHE.apply(l_ch)
+    return cv2.cvtColor(cv2.merge((l_eq, a_ch, b_ch)), cv2.COLOR_LAB2BGR)
 
 
 class CameraWindow(QMainWindow):
@@ -27,18 +38,23 @@ class CameraWindow(QMainWindow):
         self._label.setStyleSheet("background-color: #111; color: #eee;")
         self.setCentralWidget(self._label)
 
+        self._camera_index = camera_index
         self._camera: CameraCapture | None = None
         det_weights = Path("models/card_detector.pt")
         self._detector = (
-            YoloCardDetector(str(det_weights), conf=0.5)
+            YoloCardDetector(str(det_weights), conf=0.65)
             if det_weights.exists()
             else ContourCardDetector()
         )
-        self._conf_threshold = 0.5
+        self._fallback_detector = ContourCardDetector(min_area=5000, max_area=120000)
+        self._conf_threshold = 0.65
         cards_52 = Path("models/cards_52.pt")
-        self._card_labeler = YoloCardDetector(str(cards_52), conf=0.5) if cards_52.exists() else None
+        self._card_labeler = YoloCardDetector(str(cards_52), conf=0.45) if cards_52.exists() else None
         rec_weights = Path("models/card_recognizer.pt")
         self._recognizer = YoloCardRecognizer(str(rec_weights)) if rec_weights.exists() else None
+        self._tracker = CardTracker()
+        self._frame_count = 0
+        self._last_corner_labels = []
         self._last_time = time.perf_counter()
         self._fps = 0.0
 
@@ -52,7 +68,7 @@ class CameraWindow(QMainWindow):
             self._label.setText(str(exc))
             return
 
-        self._timer.start(16)
+        self._timer.start(33)
 
     def _update_frame(self) -> None:
         if self._camera is None:
@@ -72,13 +88,32 @@ class CameraWindow(QMainWindow):
         if dt > 0:
             self._fps = 0.9 * self._fps + 0.1 * (1.0 / dt) if self._fps > 0 else 1.0 / dt
 
+        proc_frame = _auto_adjust_lighting(frame)
+        gray = cv2.cvtColor(proc_frame, cv2.COLOR_BGR2GRAY)
         detections = [
-            d for d in self._detector.detect(frame) if d.confidence >= self._conf_threshold
+            d
+            for d in self._detector.detect(proc_frame)
+            if d.confidence >= self._conf_threshold
+            and float(
+                np.mean(
+                    gray[max(0, d.bbox[1]) : max(1, d.bbox[3]), max(0, d.bbox[0]) : max(1, d.bbox[2])]
+                )
+            )
+            >= 100.0
         ]
-        corner_labels = (
-            self._card_labeler.detect(frame) if self._card_labeler is not None and detections else []
-        )
+        if not detections:
+            detections = [
+                d for d in self._fallback_detector.detect(proc_frame) if d.confidence >= 0.5
+            ]
+        self._frame_count += 1
+        if self._card_labeler is not None and detections:
+            if self._frame_count % 2 == 1 or not self._last_corner_labels:
+                self._last_corner_labels = self._card_labeler.detect(proc_frame)
+            corner_labels = self._last_corner_labels
+        else:
+            corner_labels = []
 
+        observations: list[tuple[tuple[int, int, int, int], str, float]] = []
         for det in detections:
             x1, y1, x2, y2 = det.bbox
             if det.corners and len(det.corners) == 4:
@@ -97,14 +132,21 @@ class CameraWindow(QMainWindow):
             ]
             if matched:
                 best = max(matched, key=lambda s: s.confidence)
-                label_text = f"{best.label} ({best.confidence:.2f})"
+                observations.append((det.bbox, best.label or "UNCERTAIN", best.confidence))
             elif self._recognizer is not None and crop.size > 0:
                 pred = self._recognizer.recognize(crop)
-                label_text = f"{pred.label} ({pred.confidence:.2f})"
+                observations.append((det.bbox, pred.label, pred.confidence))
             else:
-                label_text = "UNCERTAIN"
+                observations.append((det.bbox, "UNCERTAIN", 0.0))
 
-            tx, ty = det.bbox[0], max(20, det.bbox[1] - 8)
+        tracks = self._tracker.update(observations)
+        for tr in tracks:
+            label_text = (
+                f"#{tr.track_id} {tr.label} ({tr.confidence:.2f})"
+                if tr.label != "UNCERTAIN"
+                else f"#{tr.track_id} UNCERTAIN"
+            )
+            tx, ty = tr.bbox[0], max(20, tr.bbox[1] - 8)
             cv2.putText(
                 frame,
                 label_text,
@@ -137,6 +179,27 @@ class CameraWindow(QMainWindow):
             Qt.SmoothTransformation,
         )
         self._label.setPixmap(pixmap)
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() == Qt.Key_C:
+            for offset in range(1, 5):
+                next_idx = (self._camera_index + offset) % 5
+                try:
+                    new_cam = CameraCapture(next_idx)
+                except CameraError:
+                    continue
+                if self._camera is not None:
+                    self._camera.release()
+                self._camera = new_cam
+                self._camera_index = next_idx
+                return
+            QMessageBox.warning(self, "Camera Switch", "Tidak ada kamera lain yang tersedia (index 0-4).")
+        elif event.key() == Qt.Key_F:
+            if self.isFullScreen():
+                self.showNormal()
+            else:
+                self.showFullScreen()
+        super().keyPressEvent(event)
 
     def closeEvent(self, event) -> None:
         self._timer.stop()
