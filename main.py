@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 import sys
 import time
@@ -16,6 +17,19 @@ from vision.recognizer import YoloCardRecognizer
 from vision.tracker import CardTracker
 
 _CLAHE = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+
+
+def _setup_logging() -> logging.Logger:
+    Path("logs").mkdir(exist_ok=True)
+    logging.basicConfig(
+        filename="logs/poker_vision.log",
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+    )
+    return logging.getLogger("poker_vision")
+
+
+_LOGGER = _setup_logging()
 
 
 def _auto_adjust_lighting(frame: np.ndarray) -> np.ndarray:
@@ -72,7 +86,9 @@ class CameraWindow(QMainWindow):
 
         try:
             self._camera = CameraCapture(camera_index)
+            _LOGGER.info("Camera opened (source=%s)", camera_index)
         except CameraError as exc:
+            _LOGGER.error("Camera open failed: %s", exc)
             QMessageBox.critical(self, "Camera Error", str(exc))
             self._label.setText(str(exc))
             return
@@ -87,6 +103,7 @@ class CameraWindow(QMainWindow):
             frame = self._camera.read()
         except CameraError as exc:
             self._timer.stop()
+            _LOGGER.error("Camera read failed: %s", exc)
             QMessageBox.critical(self, "Camera Error", str(exc))
             self._label.setText(str(exc))
             return
@@ -115,6 +132,8 @@ class CameraWindow(QMainWindow):
                 d for d in self._fallback_detector.detect(proc_frame) if d.confidence >= 0.5
             ]
         self._frame_count += 1
+        if self._frame_count % 100 == 0:
+            _LOGGER.info("Perf: %.1f FPS | detected=%d", self._fps, len(detections))
         if self._card_labeler is not None and detections:
             if self._frame_count % 2 == 1 or not self._last_corner_labels:
                 self._last_corner_labels = self._card_labeler.detect(proc_frame)
@@ -215,6 +234,7 @@ class CameraWindow(QMainWindow):
         if self._camera is not None:
             self._camera.release()
             self._camera = None
+        _LOGGER.info("Application closed cleanly")
         super().closeEvent(event)
 
 

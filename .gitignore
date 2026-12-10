@@ -2,6 +2,7 @@ poker-vision-ai-blueprint/
 dataset/
 models/*.pt
 runs/
+logs/
 *.pt
 *.zip
 __pycache__/
