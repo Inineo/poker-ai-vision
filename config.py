@@ -4,6 +4,8 @@ from typing import Any
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "camera_index": 0,
+    "width": 1280,
+    "height": 720,
     "detector_weights": "models/card_detector.pt",
     "detector_conf": 0.65,
     "labeler_weights": "models/cards_52.pt",

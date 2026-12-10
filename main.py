@@ -85,7 +85,11 @@ class CameraWindow(QMainWindow):
         self._timer.timeout.connect(self._update_frame)
 
         try:
-            self._camera = CameraCapture(camera_index)
+            self._camera = CameraCapture(
+                camera_index,
+                width=int(self._cfg["width"]),
+                height=int(self._cfg["height"]),
+            )
             _LOGGER.info("Camera opened (source=%s)", camera_index)
         except CameraError as exc:
             _LOGGER.error("Camera open failed: %s", exc)
@@ -213,7 +217,11 @@ class CameraWindow(QMainWindow):
             for offset in range(1, 5):
                 next_idx = (self._camera_index + offset) % 5
                 try:
-                    new_cam = CameraCapture(next_idx)
+                    new_cam = CameraCapture(
+                        next_idx,
+                        width=int(self._cfg["width"]),
+                        height=int(self._cfg["height"]),
+                    )
                 except CameraError:
                     continue
                 if self._camera is not None:
