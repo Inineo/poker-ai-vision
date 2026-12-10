@@ -9,6 +9,7 @@ from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QMessageBox
 
 from camera.capture import CameraCapture, CameraError
+from config import load_config
 from vision.card_detector import ContourCardDetector, YoloCardDetector
 from vision.perspective import warp_card
 from vision.recognizer import YoloCardRecognizer
@@ -28,9 +29,12 @@ def _auto_adjust_lighting(frame: np.ndarray) -> np.ndarray:
 class CameraWindow(QMainWindow):
     """Minimal M0 desktop shell displaying a live camera feed."""
 
-    def __init__(self, camera_index: int = 0) -> None:
+    def __init__(self, camera_index: int | None = None) -> None:
         super().__init__()
-        self.setWindowTitle("Poker Vision AI — M0 Preview")
+        self._cfg = load_config()
+        if camera_index is None:
+            camera_index = int(self._cfg["camera_index"])
+        self.setWindowTitle("Poker Vision AI")
         self.resize(960, 540)
 
         self._label = QLabel("Membuka kamera...")
@@ -40,17 +44,22 @@ class CameraWindow(QMainWindow):
 
         self._camera_index = camera_index
         self._camera: CameraCapture | None = None
-        det_weights = Path("models/card_detector.pt")
+        det_weights = Path(self._cfg["detector_weights"])
+        det_conf = float(self._cfg["detector_conf"])
         self._detector = (
-            YoloCardDetector(str(det_weights), conf=0.65)
+            YoloCardDetector(str(det_weights), conf=det_conf)
             if det_weights.exists()
             else ContourCardDetector()
         )
         self._fallback_detector = ContourCardDetector(min_area=5000, max_area=120000)
-        self._conf_threshold = 0.65
-        cards_52 = Path("models/cards_52.pt")
-        self._card_labeler = YoloCardDetector(str(cards_52), conf=0.45) if cards_52.exists() else None
-        rec_weights = Path("models/card_recognizer.pt")
+        self._conf_threshold = det_conf
+        cards_52 = Path(self._cfg["labeler_weights"])
+        self._card_labeler = (
+            YoloCardDetector(str(cards_52), conf=float(self._cfg["labeler_conf"]))
+            if cards_52.exists()
+            else None
+        )
+        rec_weights = Path(self._cfg["recognizer_weights"])
         self._recognizer = YoloCardRecognizer(str(rec_weights)) if rec_weights.exists() else None
         self._tracker = CardTracker()
         self._frame_count = 0
@@ -68,7 +77,7 @@ class CameraWindow(QMainWindow):
             self._label.setText(str(exc))
             return
 
-        self._timer.start(33)
+        self._timer.start(int(self._cfg["timer_ms"]))
 
     def _update_frame(self) -> None:
         if self._camera is None:

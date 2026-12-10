@@ -1,0 +1,9 @@
+{
+  "camera_index": 0,
+  "detector_weights": "models/card_detector.pt",
+  "detector_conf": 0.65,
+  "labeler_weights": "models/cards_52.pt",
+  "labeler_conf": 0.45,
+  "recognizer_weights": "models/card_recognizer.pt",
+  "timer_ms": 33
+}
