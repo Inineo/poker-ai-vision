@@ -22,7 +22,10 @@ Membangun sistem visi komputer yang mampu membaca kartu meja (*community cards*)
   - Tracker berbasis IoU (`vision/tracker.py`) dengan *temporal smoothing* 8 frame (`NEW`, `TENTATIVE`, `STABLE`, `UNCERTAIN`, `LOST`) agar ID dan label kartu stabil saat bergerak.
 - **M4 — Flexible Camera & Optimization** (Berjalan)
   - Auto-adjust pencahayaan menggunakan CLAHE (LAB L-channel), shortcut keyboard (`C` ganti kamera, `F` fullscreen), optimasi inferensi 2-frame sekali, serta fallback jarak dekat.
-- **M5 — Packaging & Polish** (Berikutnya): Config, logging, dan build Windows dengan PyInstaller.
+- **M5 — Packaging & Polish** (Selesai)
+  - Konfigurasi eksternal (`config.json` & `config.py`) untuk camera index, path model, dan threshold.
+  - Logging error & performa ke `logs/poker_vision.log` (tanpa menyimpan frame kamera).
+  - Build aplikasi Windows standalone (`dist/PokerVisionAI/PokerVisionAI.exe`) menggunakan PyInstaller.
 
 ## Struktur Project
 

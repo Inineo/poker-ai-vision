@@ -3,6 +3,9 @@ dataset/
 models/*.pt
 runs/
 logs/
+build/
+dist/
+*.spec
 *.pt
 *.zip
 __pycache__/
